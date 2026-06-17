@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>RenMat Sjekk</title>
+    
+    <!-- PWA Manifest og Meta-tags for iOS fullskjerm -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="RenMat">
+    
+    <!-- App Ikon (Standard eple-ikon) -->
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2424/2424449.png">
+
+    <!-- Tailwind CSS & FontAwesome for vakkert design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Strekkodeleser-bibliotek -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        body {
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        #reader video {
+            object-fit: cover !important;
+            border-radius: 1rem;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased flex flex-col min-h-screen select-none pb-safe pt-safe">
+
+    <!-- HOVEDMENY -->
+    <div id="view-menu" class="flex-1 flex flex-col justify-between p-6 max-w-md mx-auto w-full">
+        <div class="text-center mt-12">
+            <div class="inline-flex p-4 bg-emerald-100 text-emerald-600 rounded-3xl mb-4 shadow-sm">
+                <i class="fa-solid fa-basket-shopping text-4xl"></i>
+            </div>
+            <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">RenMat Sjekk</h1>
+            <p class="text-slate-500 mt-2 text-sm px-4">Skann norske matvarer for å umiddelbart avdekke om de er ultraprosesserte.</p>
+        </div>
+
+        <div class="space-y-4 my-auto">
+            <button onclick="switchView('view-scan'); startScanner();" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-emerald-600/20 flex items-center justify-between transition-all active:scale-[0.98]">
+                <span class="flex items-center gap-4 text-lg">
+                    <i class="fa-solid fa-barcode text-2xl"></i> Skann strekkode
+                </span>
+                <i class="fa-solid fa-chevron-right opacity-60"></i>
+            </button>
+
+            <button onclick="switchView('view-manual')" class="w-full bg-white border border-slate-200 text-slate-700 font-semibold py-4 px-6 rounded-2xl shadow-sm flex items-center justify-between transition-all active:scale-[0.98]">
+                <span class="flex items-center gap-4 text-lg">
+                    <i class="fa-solid fa-keyboard text-xl text-slate-400"></i> Søk manuelt
+                </span>
+                <i class="fa-solid fa-chevron-right opacity-60"></i>
+            </button>
+
+            <button onclick="switchView('view-info')" class="w-full bg-white border border-slate-200 text-slate-700 font-semibold py-4 px-6 rounded-2xl shadow-sm flex items-center justify-between transition-all active:scale-[0.98]">
+                <span class="flex items-center gap-4 text-lg">
+                    <i class="fa-solid fa-circle-info text-xl text-slate-400"></i> Hva er ultraprosessert?
+                </span>
+                <i class="fa-solid fa-chevron-right opacity-60"></i>
+            </button>
+        </div>
+
+        <div class="text-center text-xs text-slate-400 mb-4">
+            Drevet av Open Food Facts Norge
+        </div>
+    </div>
+
+    <!-- SKANNEMODUS -->
+    <div id="view-scan" class="hidden flex-1 flex flex-col bg-black relative">
+        <div class="absolute top-6 left-6 z-50">
+            <button onclick="stopScanner(); switchView('view-menu');" class="bg-white/20 backdrop-blur-md text-white px-4 py-2 rounded-full font-medium flex items-center gap-2 active:scale-95">
+                <i class="fa-solid fa-arrow-left"></i> Meny
+            </button>
+        </div>
+        
+        <div class="flex-1 flex flex-col justify-center items-center p-4">
+            <div id="reader" class="w-full max-w-sm aspect-[4/3] overflow-hidden rounded-3xl border-2 border-white/30 bg-slate-900 shadow-2xl relative"></div>
+            <p class="text-white/70 text-center mt-6 text-sm font-medium tracking-wide">Hold strekkoden innenfor rammen</p>
+        </div>
+    </div>
+
+    <!-- MANUELT SØK -->
+    <div id="view-manual" class="hidden flex-1 p-6 max-w-md mx-auto w-full flex flex-col justify-between">
+        <div>
+            <div class="flex items-center gap-4 mb-8">
+                <button onclick="switchView('view-menu')" class="p-2 text-slate-600 hover:text-slate-900"><i class="fa-solid fa-arrow-left text-xl"></i></button>
+                <h2 class="text-xl font-bold text-slate-900">Tast inn strekkode</h2>
+            </div>
+
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">EAN / Strekkodenummer</label>
+                <input type="number" id="manual-barcode" placeholder="f.eks. 7039010023411" pattern="[0-9]*" inputmode="numeric" class="w-full text-xl font-mono tracking-widest py-3 px-4 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+        </div>
+
+        <button onclick="searchManualCode()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-2xl shadow-lg mt-6 active:scale-[0.98]">
+            Søk etter vare
+        </button>
+    </div>
+
+    <!-- RESULTATVISNING -->
+    <div id="view-result" class="hidden flex-1 flex flex-col bg-slate-50">
+        <div id="result-status-banner" class="p-6 text-white text-center rounded-b-[2.5rem] shadow-md relative pt-12">
+            <button onclick="goBackToPrevious()" class="absolute top-6 left-6 bg-black/10 backdrop-blur-sm text-white px-4 py-2 rounded-full font-medium flex items-center gap-2 active:scale-95">
+                <i class="fa-solid fa-arrow-left"></i> Tilbake
+            </button>
+            
+            <div id="result-badge-icon" class="text-4xl mb-2"></div>
+            <h2 id="result-status-title" class="text-2xl font-black tracking-tight"></h2>
+            <p id="result-status-desc" class="text-sm opacity-90 mt-1"></p>
+        </div>
+
+        <div class="p-6 max-w-md mx-auto w-full flex-1 space-y-6 -mt-4">
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex gap-4 items-center">
+                <img id="product-image" src="" alt="Produktbilde" class="w-24 h-24 object-contain bg-slate-50 rounded-xl border border-slate-100 flex-shrink-0">
+                <div>
+                    <span id="product-brand" class="text-xs font-bold uppercase tracking-wider text-slate-400"></span>
+                    <h3 id="product-name" class="text-xl font-extrabold text-slate-900 leading-tight"></h3>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-wheat-awn text-slate-400"></i> Ingredienser
+                </h4>
+                <p id="product-ingredients" class="text-sm text-slate-600 leading-relaxed max-h-48 overflow-y-auto pr-2"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- INFO-SIDE -->
+    <div id="view-info" class="hidden flex-1 p-6 max-w-md mx-auto w-full">
+        <div class="flex items-center gap-4 mb-6">
+            <button onclick="switchView('view-menu')" class="p-2 text-slate-600 hover:text-slate-900"><i class="fa-solid fa-arrow-left text-xl"></i></button>
+            <h2 class="text-xl font-bold text-slate-900">Om ultraprosessert mat</h2>
+        </div>
+        <div class="space-y-4 text-sm text-slate-600 leading-relaxed">
+            <p class="font-semibold text-slate-800">Hva er NOVA-klassifisering?</p>
+            <p>Systemet deler matvarer inn i fire grupper basert på hvor mye industriell bearbeiding de har gjennomgått.</p>
+            <div class="p-4 bg-rose-50 border border-rose-100 rounded-2xl text-rose-900">
+                <strong>Rød (Gruppe 4):</strong> Ultraprosessert mat. Laget hovedsakelig av industrielle ingredienser med lite eller ingen hele råvarer.
+            </div>
+            <div class="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-950">
+                <strong>Grønn (Gruppe 1-3):</strong> Renere matvare (uprosessert, minimalt prosessert eller vanlig sammensatt mat).
+            </div>
+        </div>
+    </div>
+
+    <!-- LOADING OVERLAY -->
+    <div id="loading-overlay" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex flex-col justify-center items-center text-white">
+        <div class="animate-spin rounded-full h-12 w-12 border-4 border-emerald-500 border-t-transparent mb-4"></div>
+        <p class="font-semibold text-sm tracking-wide">Sjekker databasen...</p>
+    </div>
+
+    <script>
+        let html5QrcodeScanner = null;
+        let lastView = 'view-menu';
+
+        // Registrer Service Worker for komplett PWA-støtte
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW-registreringsfeil:', err));
+            });
+        }
+
+        function switchView(viewId) {
+            ['view-menu', 'view-scan', 'view-manual', 'view-result', 'view-info'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        function goBackToPrevious() {
+            if (lastView === 'view-scan') {
+                switchView('view-scan');
+                startScanner();
+            } else {
+                switchView('view-manual');
+            }
+        }
+
+        function startScanner() {
+            lastView = 'view-scan';
+            const config = { 
+                fps: 15, 
+                qrbox: function(viewfinderWidth, viewfinderHeight) {
+                    return { width: viewfinderWidth * 0.85, height: viewfinderHeight * 0.4 };
+                }
+            };
+            
+            html5QrcodeScanner = new Html5Qrcode("reader");
+            html5QrcodeScanner.start(
+                { facingMode: "environment" }, 
+                config,
+                onScanSuccess
+            ).catch(err => {
+                alert("Kunne ikke åpne kameraet. Sjekk kameratillatelsen i nettleseren din.");
+                switchView('view-menu');
+            });
+        }
+
+        function stopScanner() {
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.stop().then(() => {
+                    html5QrcodeScanner = null;
+                }).catch(err => console.error(err));
+            }
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            stopScanner();
+            fetchProductData(decodedText);
+        }
+
+        function searchManualCode() {
+            lastView = 'view-manual';
+            const code = document.getElementById('manual-barcode').value.trim();
+            if (!code) return alert("Vennligst skriv inn en strekkode.");
+            fetchProductData(code);
+        }
+
+        async function fetchProductData(barcode) {
+            document.getElementById('loading-overlay').classList.remove('hidden');
+            try {
+                const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${barcode}.json?fields=product_name,brands,ingredients_text_no,ingredients_text,nova_group,image_url`);
+                const data = await response.json();
+
+                if (data.status === 1) {
+                    renderResult(data.product);
+                } else {
+                    alert("Produktet ble ikke funnet i databasen.");
+                    goBackToPrevious();
+                }
+            } catch (error) {
+                alert("Nettverksfeil. Sjekk internettforbindelsen din.");
+                goBackToPrevious();
+            } finally {
+                document.getElementById('loading-overlay').classList.add('hidden');
+            }
+        }
+
+        function renderResult(product) {
+            const name = product.product_name || "Ukjent produkt";
+            const brand = product.brands || "Ukjent merke";
+            const ingredients = product.ingredients_text_no || product.ingredients_text || "Ingrediensliste ikke tilgjengelig.";
+            const image = product.image_url || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200&auto=format&fit=crop&q=60";
+            const novaGroup = parseInt(product.nova_group);
+
+            const banner = document.getElementById('result-status-banner');
+            const iconDiv = document.getElementById('result-badge-icon');
+            const title = document.getElementById('result-status-title');
+            const desc = document.getElementById('result-status-desc');
+
+            banner.className = "p-6 text-white text-center rounded-b-[2.5rem] shadow-md relative pt-12 transition-colors duration-300";
+
+            if (novaGroup === 4) {
+                banner.classList.add("bg-rose-500");
+                iconDiv.innerHTML = '<i class="fa-solid fa-triangle-exclamation animate-bounce"></i>';
+                title.innerText = "Ultraprosessert";
+                desc.innerText = "Dette produktet inneholder betydelige industrielle ingredienser.";
+            } else if (novaGroup > 0 && novaGroup < 4) {
+                banner.classList.add("bg-emerald-500");
+                iconDiv.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+                title.innerText = "Ikke ultraprosessert";
+                desc.innerText = `Renere matvare (NOVA Gruppe ${novaGroup}).`;
+            } else {
+                const textToSearch = (name + " " + ingredients).toLowerCase();
+                const triggers = ["emulgator", "smaksforsterker", "fargestoff", "søtstoff", "aroma", "glukosesirup", "fortykningsmiddel"];
+                const hasTriggers = triggers.some(trigger => textToSearch.includes(trigger));
+
+                if (hasTriggers) {
+                    banner.classList.add("bg-rose-500");
+                    iconDiv.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                    title.innerText = "Sannsynligvis ultraprosessert";
+                    desc.innerText = "Fant industrielle tilsetningsstoffer i ingredienslisten.";
+                } else {
+                    banner.classList.add("bg-slate-500");
+                    iconDiv.innerHTML = '<i class="fa-solid fa-question"></i>';
+                    title.innerText = "Uklart resultat";
+                    desc.innerText = "Mangler offisiell klassifisering. Sjekk ingrediensene selv.";
+                }
+            }
+
+            document.getElementById('product-name').innerText = name;
+            document.getElementById('product-brand').innerText = brand;
+            document.getElementById('product-ingredients').innerText = ingredients;
+            document.getElementById('product-image').src = image;
+
+            switchView('view-result');
+        }
+    </script>
+</body>
+</html>
